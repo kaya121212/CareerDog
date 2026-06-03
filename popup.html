@@ -36,8 +36,33 @@
     #backBtn:hover { color: #111; }
 
     /* ── Pages ────────────────────────────────── */
-    .page { display: none; padding: 14px; }
+    .page { display: none; }
     .page.active { display: block; }
+
+    /* ── Tab bar ──────────────────────────────── */
+    .tab-bar {
+      display: flex;
+      border-bottom: 1px solid #e5e7eb;
+    }
+    .tab {
+      flex: 1;
+      padding: 10px 0;
+      border: none;
+      border-bottom: 2px solid transparent;
+      margin-bottom: -1px;
+      background: none;
+      font-size: 13px;
+      font-weight: 600;
+      color: #6b7280;
+      cursor: pointer;
+      transition: color 0.12s, border-color 0.12s;
+    }
+    .tab.active { color: #4f46e5; border-bottom-color: #4f46e5; }
+    .tab:hover:not(.active) { color: #374151; }
+
+    /* ── Tab panes ────────────────────────────── */
+    .tab-pane { display: none; padding: 14px; }
+    .tab-pane.active { display: block; }
 
     /* ── Home – action buttons ────────────────── */
     .action-btn {
@@ -79,7 +104,52 @@
       padding-left: 2px;
     }
 
+    /* ── Contact tab ──────────────────────────── */
+    .field-row { margin-top: 10px; }
+    .field-row:first-child { margin-top: 0; }
+    .field-row label {
+      display: block;
+      font-size: 11px;
+      color: #6b7280;
+      margin-bottom: 2px;
+    }
+    .field-val {
+      width: 100%;
+      padding: 6px 9px;
+      border: 1px solid #f0f0f0;
+      border-radius: 7px;
+      font-size: 12px;
+      color: #374151;
+      background: #f9fafb;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    #contactHint {
+      font-size: 12px;
+      color: #9ca3af;
+      text-align: center;
+      padding: 20px 0 10px;
+    }
+    #contact-fields { display: none; }
+
+    #saveContactBtn {
+      display: block;
+      width: 100%;
+      margin-top: 14px;
+      padding: 9px;
+      background: #4f46e5;
+      color: #fff;
+      border: none;
+      border-radius: 8px;
+      font-size: 13px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    #saveContactBtn:hover { background: #4338ca; }
+
     /* ── Profile page ─────────────────────────── */
+    #page-profile { padding: 14px; }
     label {
       display: block;
       font-size: 11px;
@@ -135,32 +205,57 @@
     <span class="header-title">CareerDog</span>
   </div>
 
-  <!-- ── Page: Home ───────────────────────────── -->
+  <!-- ── Page: Home (tabbed) ─────────────────── -->
   <div id="page-home" class="page active">
 
-    <button class="action-btn" id="btn-profile">
-      <span class="icon">👤</span>
-      <span class="label">Profile</span>
-      <span class="arrow">›</span>
-    </button>
+    <!-- Tab bar -->
+    <div class="tab-bar">
+      <button class="tab active" id="tab-job"     data-pane="job">💼 Job</button>
+      <button class="tab"        id="tab-contact" data-pane="contact">👤 Contact</button>
+    </div>
 
-    <button class="action-btn" id="btn-autofill">
-      <span class="icon">✏️</span>
-      <span class="label">Autofill</span>
-    </button>
-    <div id="autofillHint">Not available on LinkedIn</div>
+    <!-- ── Job pane ──────────────────────────── -->
+    <div class="tab-pane active" id="pane-job">
 
-    <button class="action-btn" id="btn-save">
-      <span class="icon">🔖</span>
-      <span class="label">Save</span>
-    </button>
+      <button class="action-btn" id="btn-profile">
+        <span class="icon">👤</span>
+        <span class="label">Profile</span>
+        <span class="arrow">›</span>
+      </button>
 
-    <button class="action-btn" id="btn-copy">
-      <span class="icon">📋</span>
-      <span class="label">Copy</span>
-    </button>
+      <button class="action-btn" id="btn-autofill">
+        <span class="icon">✏️</span>
+        <span class="label">Autofill</span>
+      </button>
+      <div id="autofillHint">Not available on LinkedIn</div>
 
-    <div id="homeStatus" class="status"></div>
+      <button class="action-btn" id="btn-save">
+        <span class="icon">🔖</span>
+        <span class="label">Save</span>
+      </button>
+
+      <button class="action-btn" id="btn-copy">
+        <span class="icon">📋</span>
+        <span class="label">Copy</span>
+      </button>
+
+      <div id="homeStatus" class="status"></div>
+
+    </div>
+
+    <!-- ── Contact pane ───────────────────────── -->
+    <div class="tab-pane" id="pane-contact">
+
+      <label for="c-status">Status</label>
+      <input id="c-status" type="text" value="Connected" />
+
+      <label for="c-extra">Extra</label>
+      <input id="c-extra" type="text" placeholder="Notes, tags, anything…" />
+
+      <button id="saveContactBtn">Save</button>
+      <div id="contactStatus" class="status"></div>
+
+    </div>
 
   </div>
 

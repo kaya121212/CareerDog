@@ -43,13 +43,82 @@ function showPage(name) {
 
 backBtn.addEventListener('click', () => showPage('home'));
 
-// ── Detect LinkedIn on load ───────────────────────────────────────────────────
+// ── Detect page type on load ──────────────────────────────────────────────────
 
 chrome.tabs.query({ active: true, currentWindow: true }, ([tab]) => {
-  if (tab?.url?.includes('linkedin.com')) {
+  const url = tab?.url || '';
+  if (url.includes('linkedin.com')) {
     document.getElementById('btn-autofill').disabled = true;
     document.getElementById('autofillHint').style.display = 'block';
   }
+});
+
+// ── Tab switching ─────────────────────────────────────────────────────────────
+
+let _contactData = null; // holds last extracted profile data
+
+document.querySelectorAll('.tab').forEach(tab => {
+  tab.addEventListener('click', () => {
+    document.querySelectorAll('.tab').forEach(t => t.classList.remove('active'));
+    document.querySelectorAll('.tab-pane').forEach(p => p.classList.remove('active'));
+    tab.classList.add('active');
+    document.getElementById('pane-' + tab.dataset.pane).classList.add('active');
+  });
+});
+
+// ── Contact: Save button ──────────────────────────────────────────────────────
+// Extracts profile data from the current page, then POSTs to Google Sheet.
+
+document.getElementById('saveContactBtn').addEventListener('click', () => {
+  chrome.tabs.query({ active: true, currentWindow: true }, ([tab]) => {
+    const url = tab?.url || '';
+    if (!url.includes('linkedin.com/in/') || url.includes('/jobs/')) {
+      return setStatus('contactStatus', 'Open a LinkedIn profile page first.', true);
+    }
+
+    setStatus('contactStatus', 'Reading profile…');
+
+    chrome.scripting.executeScript(
+      { target: { tabId: tab.id }, func: extractProfileData },
+      results => {
+        if (chrome.runtime.lastError) {
+          return setStatus('contactStatus', '❌ ' + chrome.runtime.lastError.message, true);
+        }
+        const res = results?.[0]?.result;
+        if (!res) return setStatus('contactStatus', '❌ Could not read profile.', true);
+
+        chrome.storage.sync.get(['scriptUrl'], data => {
+          const scriptUrl = data.scriptUrl || '';
+          if (!scriptUrl) return setStatus('contactStatus', '❌ Add Script URL in Profile settings.', true);
+          const contactUrl = scriptUrl + '?sheet=Contacts';
+
+          const u = v => v || 'unknown';
+          const row = {
+            date        : new Date().toISOString().slice(0, 10),
+            name        : u(res.name),
+            status      : document.getElementById('c-status').value,
+            title       : u(res.title),
+            location    : u(res.location),
+            topSkills   : u(res.topSkills),
+            experience  : u(res.experience),
+            education   : u(res.education),
+            englishLevel: u(res.englishLevel),
+            profileUrl  : u(res.profileUrl),
+            extra       : document.getElementById('c-extra').value.trim() || 'unknown',
+          };
+
+          fetch(contactUrl, {
+            method : 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body   : JSON.stringify(row),
+          })
+            .then(r => r.json())
+            .then(r => setStatus('contactStatus', r.success ? '✅ Saved to Sheet!' : '❌ ' + r.error, !r.success))
+            .catch(() => setStatus('contactStatus', '❌ Could not reach Google Sheet.', true));
+        });
+      }
+    );
+  });
 });
 
 // ── Home: Profile button ──────────────────────────────────────────────────────
@@ -107,17 +176,18 @@ document.getElementById('btn-save').addEventListener('click', () => {
           const res = results?.[0]?.result;
           if (!res) return setStatus('homeStatus', 'Could not read job.', true);
 
+          const u = v => v || 'unknown';
           const row = {
-            email,
+            email    : u(email),
             date,
-            company  : res.company,
-            title    : res.title,
-            url      : res.url,
-            platform : source.platform,
-            location : res.location  || '',
-            salary   : res.salary    || '',
+            company  : u(res.company),
+            title    : u(res.title),
+            url      : u(res.url),
+            platform : u(source.platform),
+            location : u(res.location),
+            salary   : u(res.salary),
             status   : 'Applied',
-            recruiter: res.recruiter || '',
+            recruiter: u(res.recruiter),
           };
 
           if (scriptUrl) {
@@ -299,6 +369,114 @@ function extractJobData() {
 
   if (!title) return null;
   return { title, company, url: jobUrl, description, location: location2, salary, recruiter };
+}
+
+// ═════════════════════════════════════════════════════════════════════════════
+// INJECTED FUNCTION – extractProfileData
+// Runs inside the LinkedIn /in/ profile page. Fully self-contained.
+// Returns { name, title, location, topSkills, experience, education,
+//           englishLevel, profileUrl }
+// Strategy: class names are obfuscated hashes – use text content & structure.
+// ═════════════════════════════════════════════════════════════════════════════
+
+function extractProfileData() {
+  try {
+  // ── Profile URL ────────────────────────────────────────────────────────────
+  const profileId  = location.pathname.match(/\/in\/([^/]+)/)?.[1] || '';
+  const profileUrl = profileId ? `${location.origin}/in/${profileId}/` : location.href;
+
+  // ── Name ───────────────────────────────────────────────────────────────────
+  // LinkedIn puts the name in an <h2> inside the profile <a> link
+  const nameLink = profileId
+    ? document.querySelector(`a[href*="/in/${profileId}/"] h2`)
+    : null;
+  const name = nameLink?.textContent.trim()
+    || document.querySelector('h1')?.textContent.trim() || '';
+
+  // ── Top-card section ───────────────────────────────────────────────────────
+  const topSection = nameLink?.closest('section') || document.querySelector('section');
+  const topPs      = topSection ? [...topSection.querySelectorAll('p')] : [];
+
+  // ── Headline / Title ───────────────────────────────────────────────────────
+  // First <p> in topcard that is not a connection indicator ("· 1st"), not the
+  // name itself, not digit-leading, not a follower count
+  const title = topPs.find(p => {
+    const t = p.textContent.trim();
+    return t.length > 5 && !t.startsWith('·') && t !== name
+        && !/^\d/.test(t) && !t.includes('follower')
+        && !/^(he|she|they|ze|xe|ve|ey)\s*\/\s*(him|her|them|hir|xem|ver|em)\b/i.test(t);
+  })?.textContent.trim() || '';
+
+  // ── Location ───────────────────────────────────────────────────────────────
+  // Strategy 1: <em> inside the location <p> (US-based profiles highlight country)
+  // Strategy 2: first <p> in the div that also contains the "Contact info" link
+  const locEm = topSection?.querySelector('em');
+  const contactInfoLink = topSection?.querySelector('a[href="#"]');
+  const locContainer = contactInfoLink?.closest('div');
+  const profileLocation = locEm?.closest('p')?.textContent.trim()
+    || locContainer?.querySelector('p')?.textContent.trim()
+    || '';
+
+  // ── Top Skills ────────────────────────────────────────────────────────────
+  // "Top skills" label followed by the skills list in the About section
+  const skillsLabel = [...document.querySelectorAll('p')]
+    .find(p => p.textContent.trim() === 'Top skills');
+  const topSkills = skillsLabel?.nextElementSibling?.textContent.trim() || '';
+
+  // ── Experience (first item) ───────────────────────────────────────────────
+  let experience = '';
+  const expH2 = [...document.querySelectorAll('h2')]
+    .find(h => h.textContent.trim() === 'Experience');
+  if (expH2) {
+    const expSection = expH2.closest('section');
+    const companyLink = expSection?.querySelector('a[href*="/company/"]');
+    if (companyLink) {
+      // Walk up to a componentkey container (experience item root)
+      let item = companyLink.parentElement;
+      while (item && !item.getAttribute('componentkey')) item = item.parentElement;
+      const ps = item ? [...item.querySelectorAll('p')] : [];
+      const role        = ps[0]?.textContent.trim() || ''; // "Information Technology"
+      const companyLine = ps[1]?.textContent.trim() || ''; // "Southwest Airlines · Full-time"
+      experience = [role, companyLine].filter(Boolean).join(' / ');
+    }
+  }
+
+  // ── Education (first item) ────────────────────────────────────────────────
+  let education = '';
+  const eduH2 = [...document.querySelectorAll('h2')]
+    .find(h => h.textContent.trim() === 'Education');
+  if (eduH2) {
+    const eduSection = eduH2.closest('section');
+    const schoolLink = eduSection?.querySelector('a[href*="/school/"]');
+    if (schoolLink) {
+      let item = schoolLink.parentElement;
+      while (item && !item.getAttribute('componentkey')) item = item.parentElement;
+      const ps = item ? [...item.querySelectorAll('p')] : [];
+      // [0] school name, [1] degree, [2] dates
+      education = ps.slice(0, 3).map(p => p.textContent.trim()).filter(Boolean).join(' / ');
+    }
+  }
+
+  // ── Languages – English level ─────────────────────────────────────────────
+  let englishLevel = '';
+  const langH2 = [...document.querySelectorAll('h2')]
+    .find(h => h.textContent.trim() === 'Languages');
+  if (langH2) {
+    const langSection = langH2.closest('section');
+    const langPs = [...(langSection?.querySelectorAll('p') || [])];
+    for (let i = 0; i < langPs.length; i++) {
+      if (langPs[i].textContent.trim() === 'English') {
+        englishLevel = langPs[i + 1]?.textContent.trim() || '';
+        break;
+      }
+    }
+  }
+
+  return { name, title, location: profileLocation, topSkills, experience, education, englishLevel, profileUrl };
+  } catch (e) {
+    console.error('[CareerDog extractProfileData]', e);
+    return null;
+  }
 }
 
 function fillPageWithData(userData) {
