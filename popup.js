@@ -12,10 +12,11 @@ const FIELDS = ['firstName', 'lastName', 'email', 'phone', 'linkedin', 'location
  *   shared/utils.js first (sets up CareerDog.*), then the site extractor.
  */
 function getJobSource(url) {
-  if (url?.includes('linkedin.com/jobs'))  return { files: ['shared/utils.js', 'sites/linkedin.js'],   label: 'LinkedIn',   platform: 'LinkedIn.com'   };
-  if (url?.includes('greenhouse.io'))       return { files: ['shared/utils.js', 'sites/greenhouse.js'], label: 'Greenhouse', platform: 'Greenhouse.io'  };
-  if (url?.includes('indeed.com'))          return { files: ['shared/utils.js', 'sites/indeed.js'],     label: 'Indeed',     platform: 'Indeed.com'     };
-  if (url?.includes('glassdoor.com'))       return { files: ['shared/utils.js', 'sites/glassdoor.js'],  label: 'Glassdoor',  platform: 'Glassdoor.com'  };
+  if (url?.includes('linkedin.com/jobs'))  return { files: ['shared/utils.js', 'sites/linkedin.js'],    label: 'LinkedIn',    platform: 'LinkedIn.com'    };
+  if (url?.includes('greenhouse.io'))       return { files: ['shared/utils.js', 'sites/greenhouse.js'],  label: 'Greenhouse',  platform: 'Greenhouse.io'   };
+  if (url?.includes('indeed.com'))          return { files: ['shared/utils.js', 'sites/indeed.js'],      label: 'Indeed',      platform: 'Indeed.com'      };
+  if (url?.includes('glassdoor.com'))       return { files: ['shared/utils.js', 'sites/glassdoor.js'],   label: 'Glassdoor',   platform: 'Glassdoor.com'   };
+  if (url?.includes('freelancer.com'))      return { files: ['shared/utils.js', 'sites/freelancer.js'],  label: 'Freelancer',  platform: 'Freelancer.com'  };
   return null;
 }
 
@@ -220,28 +221,58 @@ document.getElementById('btn-copy').addEventListener('click', () => {
   chrome.tabs.query({ active: true, currentWindow: true }, ([tab]) => {
     const source = getJobSource(tab?.url);
     if (!source) {
-      return setStatus('homeStatus', 'Open a LinkedIn, Greenhouse, Indeed, or Glassdoor jobs page first.', true);
+      return setStatus('homeStatus', 'Open a LinkedIn, Greenhouse, Indeed, Glassdoor, or Freelancer jobs page first.', true);
     }
 
     setStatus('homeStatus', 'Reading job…');
 
-    chrome.scripting.executeScript(
-      { target: { tabId: tab.id }, func: extractJobData },
-      results => {
-        if (chrome.runtime.lastError) return setStatus('homeStatus', 'Cannot read this page.', true);
-        const res = results?.[0]?.result;
-        if (!res) return setStatus('homeStatus', 'Could not read job.', true);
-        const text = [
-          `Job Title: ${res.title}`,
-          `Company: ${res.company}`,
-          '',
-          res.description,
-        ].join('\n').trim();
-        navigator.clipboard.writeText(text)
-          .then(() => setStatus('homeStatus', 'Copied to clipboard!'))
-          .catch(() => setStatus('homeStatus', 'Clipboard write failed.', true));
-      }
-    );
+    const isFreelancer = source.label === 'Freelancer';
+
+    if (isFreelancer) {
+      chrome.scripting.executeScript(
+        { target: { tabId: tab.id }, files: source.files },
+        () => {
+          if (chrome.runtime.lastError) return setStatus('homeStatus', 'Cannot read this page.', true);
+          chrome.scripting.executeScript(
+            { target: { tabId: tab.id }, func: () => CareerDog.extractJob() },
+            results => {
+              if (chrome.runtime.lastError) return setStatus('homeStatus', 'Cannot read this page.', true);
+              const res = results?.[0]?.result;
+              if (!res) return setStatus('homeStatus', 'Could not read job.', true);
+
+              const lines = [];
+              if (res.title)       lines.push(`Job Title: ${res.title}`);
+              if (res.budget)      lines.push(`Budget: ${res.budget}`);
+              if (res.description) { lines.push(''); lines.push(res.description); }
+              if (res.skills)      { lines.push(''); lines.push(`Skills Required: ${res.skills}`); }
+              if (res.clientInfo)  { lines.push(''); lines.push(`About the Client: ${res.clientInfo}`); }
+
+              navigator.clipboard.writeText(lines.join('\n').trim())
+                .then(() => setStatus('homeStatus', 'Copied to clipboard!'))
+                .catch(() => setStatus('homeStatus', 'Clipboard write failed.', true));
+            }
+          );
+        }
+      );
+    } else {
+      chrome.scripting.executeScript(
+        { target: { tabId: tab.id }, func: extractJobData },
+        results => {
+          if (chrome.runtime.lastError) return setStatus('homeStatus', 'Cannot read this page.', true);
+          const res = results?.[0]?.result;
+          if (!res) return setStatus('homeStatus', 'Could not read job.', true);
+          const text = [
+            `Job Title: ${res.title}`,
+            `Company: ${res.company}`,
+            '',
+            res.description,
+          ].join('\n').trim();
+          navigator.clipboard.writeText(text)
+            .then(() => setStatus('homeStatus', 'Copied to clipboard!'))
+            .catch(() => setStatus('homeStatus', 'Clipboard write failed.', true));
+        }
+      );
+    }
   });
 });
 
