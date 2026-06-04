@@ -411,7 +411,7 @@ function extractProfileData() {
   // Strategy 1: <em> inside the location <p> (US-based profiles highlight country)
   // Strategy 2: first <p> in the div that also contains the "Contact info" link
   const locEm = topSection?.querySelector('em');
-  const contactInfoLink = topSection?.querySelector('a[href="#"]');
+  const contactInfoLink = topSection?.querySelector('a[href*="contact-info"]');
   const locContainer = contactInfoLink?.closest('div');
   const profileLocation = locEm?.closest('p')?.textContent.trim()
     || locContainer?.querySelector('p')?.textContent.trim()
