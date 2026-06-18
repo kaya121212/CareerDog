@@ -1,5 +1,13 @@
 # Changelog
 
+## [2.9] – 2026-06-18
+### Fixed
+- freelancer.js: removed unused `locationEl` and `cityEl` variables from client info extraction
+
+## [2.8] – 2026-06-18
+### Added
+- Freelancer.com project page support (Copy): extracts title, description, budget, skills, and client info
+
 ## [2.7] – 2026-05-31
 ### Fixed
 - LinkedIn salary extraction: added DOM leaf-span scan and `innerText` regex fallback to handle obfuscated class names

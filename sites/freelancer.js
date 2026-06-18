@@ -38,9 +38,6 @@
     const clientParts = [];
 
     if (employerCard) {
-      // Location (city, country)
-      const locationEl = employerCard.querySelector('fl-icon[data-name="ui-pin-location"] + p, fl-icon[data-name="ui-pin-location"] ~ p');
-      const cityEl = employerCard.querySelector('p');
       // Walk all <p> elements in the card for location lines
       const allPs = [...employerCard.querySelectorAll('p')];
       // City is usually first p, country flag label is next
